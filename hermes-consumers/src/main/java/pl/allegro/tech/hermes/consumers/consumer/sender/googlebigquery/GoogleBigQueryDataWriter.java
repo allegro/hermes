@@ -53,6 +53,14 @@ public abstract class GoogleBigQueryDataWriter<
       int statusCode = GoogleBigQueryAppendCompleteCallback.mapToErrorHttpStatus(e);
       resultFuture.complete(
           MessageSendingResult.failedResult(statusCode, new GoogleBigQueryFailedAppendException(e)));
+    } catch (Exceptions.DataHasUnknownFieldException e) {
+      logger.warn(
+          "Writer {} has failed to append rows to stream {} because of unknown field: {}",
+          getWriterId(),
+          getStreamName(),
+          e.getMessage(),
+          e);
+      throw e;
     } catch (Exception e) {
       logger.warn(
           "Writer {} has failed to append rows to stream {} because of {}",
