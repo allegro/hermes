@@ -1,4 +1,23 @@
 {
+  "kafkaClusters": ["dc", "gcp"],
+  "kafkaConfigInconsistencies": [
+    {
+      "qualifiedTopicName": "pl.allegro.public.offer.OfferEventV1",
+      "kafkaTopicName": "pl.allegro.public.offer.OfferEventV1_avro",
+      "clusterName": "dc",
+      "existsOnBroker": true,
+      "configDiffs": [
+        {"key": "retention.ms", "expected": "86400000", "actual": null}
+      ]
+    },
+    {
+      "qualifiedTopicName": "pl.allegro.public.order.OrderEventV1",
+      "kafkaTopicName": "pl.allegro.public.order.OrderEventV1_avro",
+      "clusterName": "gcp",
+      "existsOnBroker": false,
+      "configDiffs": []
+    }
+  ],
   "inactiveTopics": [
     {"topic":  "group.topic1", "lastPublishedTsMs": 1732499845200, "notificationTsMs": [1733499835210, 1733499645212], "whitelisted":  false},
     {"topic":  "group.topic2", "lastPublishedTsMs": 1633928665148, "notificationTsMs": [], "whitelisted":  true},
@@ -216,7 +235,6 @@
       "fallbackToRemoteDatacenterEnabled": true,
       "trackingEnabled": true,
       "migratedFromJsonType": false,
-      "schemaIdAwareSerializationEnabled": false,
       "contentType": "AVRO",
       "maxMessageSize": 10240,
       "auth": {
@@ -232,11 +250,6 @@
           "infinite": false
         }
       },
-      "labels": [
-        {
-          "value": "internal"
-        }
-      ],
       "createdAt": 1634916242.877000000,
       "modifiedAt": 1636451113.517000000
     }
@@ -629,14 +642,6 @@
       "metrics": "http://localhost:8082",
       "docs": "http://hermes-pubsub.rtfd.org"
     },
-    "hermes": {
-      "discovery": {
-        "type": "simple",
-        "simple": {
-          "url": ""
-        }
-      }
-    },
     "metrics": {
       "fetchingDashboardUrlEnabled": true
     },
@@ -648,10 +653,6 @@
         "tokenEndpoint": "/auth/oauth/token",
         "clientId": "hermes",
         "scope": "hermes"
-      },
-      "headers": {
-        "enabled": false,
-        "adminHeader": "Hermes-Admin-Password"
       }
     },
     "owner": {
@@ -665,7 +666,6 @@
     "topic": {
       "messagePreviewEnabled": true,
       "offlineClientsEnabled": true,
-      "authEnabled": true,
       "defaults": {
         "ack": "LEADER",
         "contentType": "JSON",
@@ -681,10 +681,6 @@
           }
         }
       },
-      "buttonsExtension": "",
-      "removeSchema": false,
-      "schemaIdAwareSerializationEnabled": false,
-      "avroContentTypeMetadataRequired": true,
       "contentTypes": [
         {
           "value": "AVRO",
@@ -696,7 +692,6 @@
         }
       ],
       "readOnlyModeEnabled": false,
-      "allowedTopicLabels": [],
       "retentionUnits": [
         {
           "value": "DAYS",
@@ -719,8 +714,6 @@
           "type": "boolean"
         }
       },
-      "showHeadersFilter": false,
-      "showFixedHeaders": false,
       "requestTimeoutWarningThreshold": 1001,
       "defaults": {
         "subscriptionPolicy": {

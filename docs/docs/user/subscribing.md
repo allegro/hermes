@@ -39,17 +39,18 @@ Minimal request:
 
 All options:
 
-| Option                             | Description                                                                           | Default value                                        |
-|------------------------------------|---------------------------------------------------------------------------------------|------------------------------------------------------|
-| trackingMode                       | track outgoing messages                                                               | trackingOff                                          |
-| contentType                        | delivered message format (JSON or BATCH)                                              | JSON                                                 |
-| deliveryType                       | delivery type (SERIAL or BATCH)                                                       | SERIAL                                               |
-| subscriptionPolicy                 | see [delivery types](#delivery-type)                                                  | [serial](#serial-delivery), [batch](#batch-delivery) |
-| mode                               | whether to send message to single (ANYCAST) or all (BROADCAST) subscription endpoints | ANYCAST                                              |
-| headers                            | additional HTTP request headers                                                       | [] (array of headers)                                |
-| filters                            | used for skipping unwanted messages                                                   | [] (array of filters)                                |
-| endpointAddressResolverMetadata    | additional address resolver metadata                                                  | {} (map)                                             |
-| subscriptionIdentityHeadersEnabled | attach HTTP headers with subscription identity                                        | false                                                |
+| Option                                  | Description                                                                           | Default value                                        |
+|-----------------------------------------|---------------------------------------------------------------------------------------|------------------------------------------------------|
+| trackingMode                            | track outgoing messages                                                               | trackingOff                                          |
+| contentType                             | delivered message format (JSON or BATCH)                                              | JSON                                                 |
+| deliveryType                            | delivery type (SERIAL or BATCH)                                                       | SERIAL                                               |
+| subscriptionPolicy                      | see [delivery types](#delivery-type)                                                  | [serial](#serial-delivery), [batch](#batch-delivery) |
+| mode                                    | whether to send message to single (ANYCAST) or all (BROADCAST) subscription endpoints | ANYCAST                                              |
+| headers                                 | additional HTTP request headers                                                       | [] (array of headers)                                |
+| filters                                 | used for skipping unwanted messages                                                   | [] (array of filters)                                |
+| endpointAddressResolverMetadata         | additional address resolver metadata                                                  | {} (map)                                             |
+| subscriptionIdentityHeadersEnabled      | attach HTTP headers with subscription identity                                        | false                                                |
+| [metricsConfig](#metrics-configuration) | subscription-specific metrics configuration (e.g. message processing time)            | {} (no extra metrics enabled)                        |
 
 Possible values for **trackingMode** are:
 
@@ -104,7 +105,16 @@ Request that specifies all available options:
         "ignoreMessageHeaders": true,
         "serviceInstanceId": 123
     },
-    "subscriptionIdentityHeadersEnabled": false
+    "subscriptionIdentityHeadersEnabled": false,
+    "metricsConfig": {
+        "messageProcessing": {
+            "enabled": true,
+            "thresholdsMilliseconds": [
+                60000,
+                300000
+            ]
+        }
+    }
 }
 ```
 
@@ -191,6 +201,36 @@ Options for `subscriptionPolicy`:
 | batchSize               | maximum number of messages in a batch                           | 100           |
 | batchTime               | maximum duration in millis for which messages can be aggregated | 30000         |
 | batchVolume             | maximum batch size in bytes                                     | 64000         |
+
+#### Retries and discards
+
+Batch delivery follows the same time-based retry policy as serial delivery (see [Retries](#retries)),
+with one important distinction: **the batch is the unit of retry**. A batch is either delivered or
+retried as a whole. Individual messages within a batch are never retried in isolation, which means
+that when a batch is redelivered, all of its messages are sent to the subscriber again.
+
+**HTTP 4xx handling.** By default, a batch that receives an **HTTP 4xx** response is **not** retried.
+This mirrors serial delivery: a *400 Bad Request* usually indicates that the payload is malformed and
+would never be accepted, regardless of how many times it is resent. The response is recorded as a
+failure in the subscription metrics, but the batch is **not** retried and is **not** marked as
+discarded — its offset is simply committed and delivery moves on. To retry batches on client errors
+instead, set the **retryClientErrors** flag to `true` on the subscription; the entire batch (not just
+individual messages) will then be retried on any **4xx** response, subject to the retry policy below.
+
+> Unlike serial delivery, batch delivery does **not** apply special handling to **429** or the
+> **Retry-After** header. A **429** is treated like any other **4xx** response, and **Retry-After** is
+> ignored; redelivery is always paced by the configured **messageBackoff**.
+
+**Retry behavior.** When a batch fails with a retriable result (a **5xx** response, a network error,
+or a **4xx** response while `retryClientErrors` is enabled), the whole batch is scheduled for
+redelivery after the configured **messageBackoff** interval. Retries continue until the batch is
+delivered or its **Inflight TTL** (`messageTtl`) is exhausted.
+
+**Discard conditions.** A batch is considered **discarded** only when it keeps failing with a retriable
+result until it exhausts its **Inflight TTL**. A batch is **not** discarded simply because it received
+an HTTP 4xx response: with the default configuration such a response stops delivery without a discard,
+and with `retryClientErrors` enabled the batch keeps being retried until the TTL runs out. Once the TTL
+is exceeded, the batch is dropped and every message in it is counted as discarded.
 
 #### Limitations
 Following subscription options are not available with batch delivery:   
@@ -433,6 +473,51 @@ Example:
 curl  -H "Content-Type: application/json" -X PUT "http://{hermesManagementUrl}/topics/{topicName}/subscriptions/{subscriptionName}" -d '{"filters": [{"type": "avropath", "path": ".user.name", "matcher": "^abc.*"}]}'
 ```
 
+## HTTP header filtering
+
+Besides filtering on message content, each subscription can filter messages based on the HTTP headers that were sent
+along with the message when it was published to Hermes. This is done using the `header` filter type.
+
+Unlike `jsonpath` and `avropath` filters, the `header` filter is content-type agnostic — it can be used on both `avro`
+and `json` topics, because it inspects message metadata instead of the message payload.
+
+### How it works
+
+A `header` filter selects a single header by its exact name and matches its value against a regular expression.
+A message passes the filter only when:
+
+* the header with the given name is present, **and**
+* the whole header value matches the provided regexp (the pattern is matched against the entire value, not a substring).
+
+When a subscription declares multiple filters, they are all applied in order of their declaration, so a message must
+pass **every** filter to be delivered.
+
+### Configuration
+
+| Option  | Description                                             |
+|---------|---------------------------------------------------------|
+| type    | type of filter, must be `header`                        |
+| header  | exact name of the HTTP header to match                  |
+| matcher | regexp expression to match the header value against     |
+
+Example:
+```
+{"type": "header", "header": "Trace-Id", "matcher": "^vte.*"}
+```
+
+This filter passes the message only when it was published with a `Trace-Id` header whose value starts with `vte`.
+
+### Adding filters
+
+HTTP header filters are managed the same way as content filters. They can be edited via the UI (edit subscription and
+add or remove a filter in the *HTTP header filters* section) or added during subscription creation.
+
+They can also be managed via the api. Send a PUT request to the subscriptions endpoint.
+Example:
+```
+curl  -H "Content-Type: application/json" -X PUT "http://{hermesManagementUrl}/topics/{topicName}/subscriptions/{subscriptionName}" -d '{"filters": [{"type": "header", "header": "Trace-Id", "matcher": "^vte.*"}]}'
+```
+
 ## Authorization
 
 ### Basic Auth
@@ -476,16 +561,16 @@ To register an OAuth provider in Hermes send `POST` request with to `/oauth/prov
 }
 ```
 
-Field                    | Description
------------------------- | ---------------------------------------------------
-name                     | Hermes-wide id of a specific OAuth provider
-tokenEndpoint            | Token request URL of the provider
-clientId                 | OAuth client id of Hermes
-clientSecret             | OAuth client secret of Hermes
-tokenRequestInitialDelay | Min delay between possible token requests
-tokenRequestMaxDelay     | Max delay between possible token requests
-requestTimeout           | HTTP timeout for token request
-socketTimeout            | Maximum time of inactivity between two data packets
+| Field                    | Description                                         |
+|--------------------------|-----------------------------------------------------|
+| name                     | Hermes-wide id of a specific OAuth provider         |
+| tokenEndpoint            | Token request URL of the provider                   |
+| clientId                 | OAuth client id of Hermes                           |
+| clientSecret             | OAuth client secret of Hermes                       |
+| tokenRequestInitialDelay | Min delay between possible token requests           |
+| tokenRequestMaxDelay     | Max delay between possible token requests           |
+| requestTimeout           | HTTP timeout for token request                      |
+| socketTimeout            | Maximum time of inactivity between two data packets |
 
 Verify the OAuth provider is registered by calling `GET` on `/oauth/providers` and `/oauth/providers/{providerName}` endpoints.
 Hermes HTTP endpoints return asterisks (`******`) in place of the actual secrets.
@@ -528,11 +613,11 @@ Enable this grant type by extending the subscription definition with `oAuthPolic
 }
 ```
 
-Field        | Description
--------------| ----------------------------------------------------------
-grantType    | Needs to be set to `clientCredentials` for this grant type
-providerName | OAuth provider to be used for token request
-scope        | An optional scope of the access request
+| Field        | Description                                                |
+|--------------|------------------------------------------------------------|
+| grantType    | Needs to be set to `clientCredentials` for this grant type |
+| providerName | OAuth provider to be used for token request                |
+| scope        | An optional scope of the access request                    |
 
 #### Resource owner password grant
 
@@ -557,13 +642,56 @@ Enable this grant type by extending the subscription definition with following c
 }
 ```
 
-Field        | Description
--------------| ----------------------------------------------------------
-grantType    | Needs to be set to `password` for this grant type
-providerName | OAuth provider name to be used for token request
-username     | Resource owner's username
-password     | Resource owner's password
-scope        | An optional scope of the access request
+| Field        | Description                                       |
+|--------------|---------------------------------------------------|
+| grantType    | Needs to be set to `password` for this grant type |
+| providerName | OAuth provider name to be used for token request  |
+| username     | Resource owner's username                         |
+| password     | Resource owner's password                         |
+| scope        | An optional scope of the access request           |
+
+## Metrics configuration
+
+`metricsConfig` allows you to enable additional, subscription-scoped metrics. Currently, it supports the
+**message processing time** metric.
+
+### Message processing time metric
+
+**Message processing time** measures how long it takes for an event to be processed from **publication** on a topic
+until its **successful delivery** (HTTP 2xx) to the subscriber. It includes Hermes retries, backoffs, configured
+sending delays, lag and rate limiting. Only successfully delivered events are counted; discarded or permanently
+failed messages are not included.
+
+The metric is:
+
+- configured per subscription,
+- disabled by default,
+- currently available only for **serial** (non-batch) subscriptions.
+
+To enable it, use the `metricsConfig.messageProcessing` section in the subscription definition:
+
+```json
+{
+  "metricsConfig": {
+    "messageProcessing": {
+      "enabled": true,
+      "thresholdsMilliseconds": [
+        60000,
+        300000
+      ]
+    }
+  }
+}
+```
+
+Where:
+
+| Option                 | Description                                                                                                                                                              | Default value |
+|------------------------|--------------------------------------------------------------------------------------------------------------------------------------------------------------------------|---------------|
+| enabled                | Turns message processing time metric on or off for this subscription.                                                                                                    | false         |
+| thresholdsMilliseconds | List of histogram bucket thresholds in **milliseconds**; provide a single threshold for a simple "processed within X ms" view or multiple for full distribution and p99. | [] (disabled) |
+
+You can change `thresholdsMilliseconds` later; Hermes will recreate the histogram with the new bucket layout.
 
 ## Metrics
 
@@ -606,7 +734,7 @@ It will return **404 Not Found** if there is no message to display. Otherwise it
     "message": "body of a message",
     "partition": 5,
     "offset": 368741824,
-    "cluster": "primary"
+    "cluster": "primary-dc"
 }
 ```
 
@@ -731,7 +859,7 @@ It returns array of message tracking information in following format:
         "topicName": "topic-name",
         "status": "DISCARDED",
         "reason": "Message sending failed with status code:400",
-        "cluster": "primary",
+        "cluster": "primary-dc",
         "offset": 171165098,
         "partition": 5
     }

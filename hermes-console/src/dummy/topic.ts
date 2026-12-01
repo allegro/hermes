@@ -28,7 +28,6 @@ export const dummyTopic: TopicWithSchema = {
   trackingEnabled: false,
   migratedFromJsonType: false,
   fallbackToRemoteDatacenterEnabled: false,
-  schemaIdAwareSerializationEnabled: false,
   contentType: ContentType.AVRO,
   maxMessageSize: defaultMaxMessageSize,
   auth: {
@@ -44,16 +43,12 @@ export const dummyTopic: TopicWithSchema = {
       infinite: false,
     },
   },
-  labels: [
-    {
-      value: 'internal',
-    },
-    {
-      value: 'analytics',
-    },
-  ],
   createdAt: 1634916242.877,
   modifiedAt: 1636451113.517,
+  schemaVersion: 2,
+  availableSchemaVersions: [2, 1],
+  schemaSubject: 'pl.allegro.public.group.DummyEvent-value',
+  schemaRegistryUrl: 'https://schema-registry.example.com',
 };
 
 export const dummyOwner: Owner = {

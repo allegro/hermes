@@ -4,6 +4,10 @@ import type { OwnerId } from '@/api/owner-id';
 
 export interface TopicWithSchema extends Topic {
   schema: string;
+  // for JSON topic these values are null, for AVRO they are present
+  schemaVersion?: number;
+  availableSchemaVersions?: number[];
+  schemaSubject?: string;
 }
 
 export interface Topic {
@@ -15,13 +19,11 @@ export interface Topic {
   ack: Ack;
   trackingEnabled: boolean;
   migratedFromJsonType: boolean;
-  schemaIdAwareSerializationEnabled: boolean;
   contentType: ContentType;
   maxMessageSize?: number;
   auth: PublishingAuth;
   subscribingRestricted: boolean;
   offlineStorage: TopicDataOfflineStorage;
-  labels: TopicLabel[];
   createdAt: number; // java.time.Instant
   modifiedAt: number; // java.time.Instant
   fallbackToRemoteDatacenterEnabled: boolean;
@@ -54,10 +56,6 @@ export interface TopicDataOfflineStorage {
 export interface OfflineRetentionTime {
   duration: number;
   infinite: boolean;
-}
-
-export interface TopicLabel {
-  value: string;
 }
 
 export interface TopicMetrics {

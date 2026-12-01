@@ -296,6 +296,31 @@ public class PublishingAvroTest {
   }
 
   @Test
+  public void shouldGetBadRequestWithDetailedCauseForMissingRequiredAvroField() {
+    // given
+    TopicWithSchema topicWithSchema =
+        topicWithSchema(
+            topicWithRandomName().withContentType(AVRO).build(), user.getSchemaAsString());
+    Topic topic = hermes.initHelper().createTopicWithSchema(topicWithSchema);
+
+    // when - JSON message missing required "age" field (int type, no default)
+    String message = "{\"name\":\"john\",\"favoriteColor\":\"blue\"}";
+    WebTestClient.ResponseSpec response =
+        hermes.api().publishJSON(topic.getQualifiedName(), message);
+
+    // then - error response should contain the cause details about the missing field
+    response.expectStatus().isBadRequest();
+    response
+        .expectBody(String.class)
+        .value(
+            body -> {
+              assertThat(body).contains("VALIDATION_ERROR");
+              assertThat(body).contains("age");
+              assertThat(body).contains("not set and has no default value");
+            });
+  }
+
+  @Test
   public void shouldGetBadRequestForInvalidJsonWithAvroSchema() {
     // given
     TopicWithSchema topicWithSchema =
@@ -428,8 +453,7 @@ public class PublishingAvroTest {
     // given
     TopicWithSchema topicWithSchema =
         topicWithSchema(
-            topicWithRandomName().withContentType(AVRO).withSchemaIdAwareSerialization().build(),
-            user.getSchemaAsString());
+            topicWithRandomName().withContentType(AVRO).build(), user.getSchemaAsString());
 
     Topic topic = hermes.initHelper().createTopicWithSchema(topicWithSchema);
 
@@ -469,8 +493,7 @@ public class PublishingAvroTest {
     // given
     TopicWithSchema topicWithSchema =
         topicWithSchema(
-            topicWithRandomName().withContentType(AVRO).withSchemaIdAwareSerialization().build(),
-            user.getSchemaAsString());
+            topicWithRandomName().withContentType(AVRO).build(), user.getSchemaAsString());
 
     Topic topic = hermes.initHelper().createTopicWithSchema(topicWithSchema);
 
@@ -578,6 +601,8 @@ public class PublishingAvroTest {
         .createSubscription(
             subscription(topic.getQualifiedName(), "subscription", subscriber.getEndpoint())
                 .build());
+    long committedMessagesBefore =
+        hermes.api().calculateCommittedMessages(topic.getQualifiedName(), "subscription");
 
     final TestMessage beforeMigrationMessage = new AvroUser("Bob", 50, "blue").asTestMessage();
     final AvroUser afterMigrationMessage = new AvroUser("Barney", 35, "yellow");
@@ -586,7 +611,10 @@ public class PublishingAvroTest {
     subscriber.waitUntilReceived(beforeMigrationMessage.body());
     subscriber.reset();
 
-    hermes.api().waitUntilConsumerCommitsOffset(topic.getQualifiedName(), "subscription");
+    hermes
+        .api()
+        .waitUntilConsumerCommitsOffset(
+            topic.getQualifiedName(), "subscription", committedMessagesBefore);
 
     PatchData patch =
         patchData()

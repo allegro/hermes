@@ -14,13 +14,11 @@ import static pl.allegro.tech.hermes.test.helper.builder.TopicBuilder.topic;
 import static pl.allegro.tech.hermes.test.helper.builder.TopicBuilder.topicWithRandomName;
 
 import com.google.common.collect.ImmutableMap;
-import com.google.common.collect.ImmutableSet;
 import java.time.Duration;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -35,7 +33,6 @@ import pl.allegro.tech.hermes.api.PublishingChaosPolicy;
 import pl.allegro.tech.hermes.api.PublishingChaosPolicy.ChaosPolicy;
 import pl.allegro.tech.hermes.api.Subscription;
 import pl.allegro.tech.hermes.api.Topic;
-import pl.allegro.tech.hermes.api.TopicLabel;
 import pl.allegro.tech.hermes.api.TopicWithSchema;
 import pl.allegro.tech.hermes.integrationtests.setup.HermesExtension;
 import pl.allegro.tech.hermes.management.TestSecurityProvider;
@@ -106,7 +103,7 @@ public class TopicManagementTest {
   @Test
   public void shouldCreateTopic() {
     // given
-    TopicWithSchema topic = TopicWithSchema.topicWithSchema(topicWithRandomName().build());
+    TopicWithSchema topic = topicWithSchema(topicWithRandomName().build());
     hermes.initHelper().createGroup(Group.from(topic.getName().getGroupName()));
 
     // when
@@ -118,10 +115,55 @@ public class TopicManagementTest {
   }
 
   @Test
+  public void shouldReturnActiveAndAvailableSchemaVersionsForAvroTopic() {
+    TopicWithSchema topicWithSchema =
+        topicWithSchema(topicWithRandomName().withContentType(AVRO).build(), SCHEMA);
+    Topic topic = hermes.initHelper().createTopicWithSchema(topicWithSchema);
+    hermes
+        .api()
+        .saveSchema(
+            topic.getQualifiedName(), AvroUserSchemaLoader.load("/schema/user_v2.avsc").toString());
+
+    hermes
+        .api()
+        .getTopicResponse(topic.getQualifiedName())
+        .expectStatus()
+        .isOk()
+        .expectBody()
+        .jsonPath("$.schemaVersion")
+        .isEqualTo(2)
+        .jsonPath("$.availableSchemaVersions[0]")
+        .isEqualTo(2)
+        .jsonPath("$.availableSchemaVersions[1]")
+        .isEqualTo(1)
+        .jsonPath("$.schemaSubject")
+        .isEqualTo(topic.getQualifiedName());
+  }
+
+  @Test
+  public void shouldIncludeEmptySchemaVersionMetadataForJsonTopic() {
+    Topic topic =
+        hermes.initHelper().createTopic(topicWithRandomName().withContentType(JSON).build());
+
+    hermes
+        .api()
+        .getTopicResponse(topic.getQualifiedName())
+        .expectStatus()
+        .isOk()
+        .expectBody()
+        .jsonPath("$.schemaVersion")
+        .isEmpty()
+        .jsonPath("$.availableSchemaVersions")
+        .isEmpty()
+        .jsonPath("$.schemaSubject")
+        .isEmpty();
+  }
+
+  @Test
   public void shouldListTopics() {
     // given
     hermes.initHelper().createTopic(topic("listTopicsGroup.topic1").build());
-    hermes.api().createTopic(new TopicWithSchema(topic("listTopicsGroup.topic2").build(), null));
+    hermes.api().createTopic(topicWithSchema(topic("listTopicsGroup.topic2").build(), null));
 
     // when then
     assertThat(getGroupTopicsList("listTopicsGroup"))
@@ -233,8 +275,7 @@ public class TopicManagementTest {
     Topic topic = hermes.initHelper().createTopic(topicWithRandomName().build());
 
     // when
-    WebTestClient.ResponseSpec response =
-        hermes.api().createTopic(new TopicWithSchema(topic, null));
+    WebTestClient.ResponseSpec response = hermes.api().createTopic(topicWithSchema(topic, null));
 
     // then
     response.expectStatus().isBadRequest();
@@ -352,7 +393,7 @@ public class TopicManagementTest {
         hermes
             .initHelper()
             .createTopicWithSchema(
-                new TopicWithSchema(
+                topicWithSchema(
                     topic(group, "trackedAvroTopic2")
                         .withTrackingEnabled(true)
                         .withContentType(AVRO)
@@ -362,7 +403,7 @@ public class TopicManagementTest {
         hermes
             .initHelper()
             .createTopicWithSchema(
-                new TopicWithSchema(
+                topicWithSchema(
                     topicWithRandomName().withTrackingEnabled(false).withContentType(AVRO).build(),
                     SCHEMA));
     Topic untrackedJsonTopic =
@@ -403,7 +444,7 @@ public class TopicManagementTest {
         hermes
             .initHelper()
             .createTopicWithSchema(
-                new TopicWithSchema(
+                topicWithSchema(
                     topic(group, "trackedAvroTopic3")
                         .withTrackingEnabled(true)
                         .withContentType(AVRO)
@@ -412,7 +453,7 @@ public class TopicManagementTest {
     hermes
         .api()
         .createTopic(
-            new TopicWithSchema(
+            topicWithSchema(
                 topic(group, "untrackedAvroTopic")
                     .withTrackingEnabled(false)
                     .withContentType(AVRO)
@@ -421,7 +462,7 @@ public class TopicManagementTest {
     hermes
         .api()
         .createTopic(
-            new TopicWithSchema(
+            topicWithSchema(
                 topic(group, "untrackedJsonTopic")
                     .withTrackingEnabled(false)
                     .withContentType(JSON)
@@ -430,7 +471,7 @@ public class TopicManagementTest {
     hermes
         .api()
         .createTopic(
-            new TopicWithSchema(
+            topicWithSchema(
                 topic(group, "trackedJsonTopic")
                     .withTrackingEnabled(true)
                     .withContentType(JSON)
@@ -467,9 +508,7 @@ public class TopicManagementTest {
             topicName -> {
               // when
               WebTestClient.ResponseSpec response =
-                  hermes
-                      .api()
-                      .createTopic(new TopicWithSchema(topic(group, topicName).build(), null));
+                  hermes.api().createTopic(topicWithSchema(topic(group, topicName).build(), null));
 
               // then
               response.expectStatus().isBadRequest();
@@ -480,7 +519,7 @@ public class TopicManagementTest {
   public void shouldCreateTopicWithMaxMessageSize() {
     // given
     TopicWithSchema topic =
-        new TopicWithSchema(topicWithRandomName().withMaxMessageSize(2048).build(), null);
+        topicWithSchema(topicWithRandomName().withMaxMessageSize(2048).build(), null);
     hermes.initHelper().createGroup(Group.from(topic.getName().getGroupName()));
 
     // when
@@ -527,7 +566,7 @@ public class TopicManagementTest {
   public void shouldCreateTopicWithRestrictedSubscribing() {
     // given
     TopicWithSchema topic =
-        new TopicWithSchema(topicWithRandomName().withSubscribingRestricted().build(), null);
+        topicWithSchema(topicWithRandomName().withSubscribingRestricted().build(), null);
     hermes.initHelper().createGroup(Group.from(topic.getName().getGroupName()));
 
     // when
@@ -573,7 +612,7 @@ public class TopicManagementTest {
   public void shouldCreateTopicWithOfflineStorageSettings() {
     // given
     TopicWithSchema topic =
-        new TopicWithSchema(topicWithRandomName().withOfflineStorage(2).build(), null);
+        topicWithSchema(topicWithRandomName().withOfflineStorage(2).build(), null);
     hermes.initHelper().createGroup(Group.from(topic.getName().getGroupName()));
 
     // when
@@ -617,141 +656,6 @@ public class TopicManagementTest {
             .getOfflineStorage()
             .isEnabled();
     assertThat(fetchedIsOfflineStorageEnabled).isTrue();
-  }
-
-  @Test
-  public void shouldCreateTopicWithLabels() {
-    // given
-    TopicWithSchema topic =
-        new TopicWithSchema(
-            topicWithRandomName()
-                .withLabels(
-                    ImmutableSet.of(
-                        new TopicLabel("label-1"),
-                        new TopicLabel("label-2"),
-                        new TopicLabel("label-3")))
-                .build(),
-            null);
-    hermes.initHelper().createGroup(Group.from(topic.getName().getGroupName()));
-
-    // when
-    WebTestClient.ResponseSpec response = hermes.api().createTopic(topic);
-
-    // then
-    response.expectStatus().isCreated();
-    Set<TopicLabel> fetchedLabels =
-        hermes
-            .api()
-            .getTopicResponse(topic.getQualifiedName())
-            .expectBody(TopicWithSchema.class)
-            .returnResult()
-            .getResponseBody()
-            .getLabels();
-    assertThat(fetchedLabels)
-        .containsAll(
-            ImmutableSet.of(
-                new TopicLabel("label-1"), new TopicLabel("label-2"), new TopicLabel("label-3")));
-  }
-
-  @Test
-  public void shouldUpdateTopicWithLabels() {
-    // given
-    TopicWithSchema topic =
-        new TopicWithSchema(
-            topicWithRandomName()
-                .withLabels(ImmutableSet.of(new TopicLabel("label-1"), new TopicLabel("label-3")))
-                .build(),
-            null);
-    hermes.initHelper().createTopic(topic);
-
-    // when
-    PatchData patchData =
-        PatchData.from(
-            ImmutableMap.of(
-                "labels",
-                ImmutableSet.of(
-                    new TopicLabel("label-1"),
-                    new TopicLabel("label-2"),
-                    new TopicLabel("label-3"))));
-    WebTestClient.ResponseSpec response =
-        hermes.api().updateTopic(topic.getQualifiedName(), patchData);
-
-    // then
-    response.expectStatus().isOk();
-    Set<TopicLabel> fetchedLabels =
-        hermes
-            .api()
-            .getTopicResponse(topic.getQualifiedName())
-            .expectBody(TopicWithSchema.class)
-            .returnResult()
-            .getResponseBody()
-            .getLabels();
-    assertThat(fetchedLabels)
-        .containsAll(
-            ImmutableSet.of(
-                new TopicLabel("label-1"), new TopicLabel("label-2"), new TopicLabel("label-3")));
-  }
-
-  @Test
-  public void shouldNotCreateTopicWithDisallowedLabels() {
-    // given
-    TopicWithSchema topic =
-        new TopicWithSchema(
-            topicWithRandomName()
-                .withLabels(
-                    ImmutableSet.of(
-                        new TopicLabel("some-random-label"),
-                        new TopicLabel("label-2"),
-                        new TopicLabel("label-3")))
-                .build(),
-            null);
-    hermes.initHelper().createGroup(Group.from(topic.getName().getGroupName()));
-
-    // when
-    WebTestClient.ResponseSpec response = hermes.api().createTopic(topic);
-
-    // then
-    response.expectStatus().isBadRequest();
-    assertThat(getErrorCode(response)).isEqualTo(ErrorCode.VALIDATION_ERROR);
-    hermes.api().getTopicResponse(topic.getQualifiedName()).expectStatus().isNotFound();
-  }
-
-  @Test
-  public void shouldNotUpdateTopicWithDisallowedLabels() {
-    // given
-    TopicWithSchema topic =
-        new TopicWithSchema(
-            topicWithRandomName()
-                .withLabels(ImmutableSet.of(new TopicLabel("label-1"), new TopicLabel("label-3")))
-                .build(),
-            null);
-    hermes.initHelper().createTopic(topic);
-
-    // when
-    PatchData patchData =
-        PatchData.from(
-            ImmutableMap.of(
-                "labels",
-                ImmutableSet.of(
-                    new TopicLabel("some-random-label"),
-                    new TopicLabel("label-2"),
-                    new TopicLabel("label-3"))));
-    WebTestClient.ResponseSpec response =
-        hermes.api().updateTopic(topic.getQualifiedName(), patchData);
-
-    // then
-    response.expectStatus().isBadRequest();
-    assertThat(getErrorCode(response)).isEqualTo(ErrorCode.VALIDATION_ERROR);
-    Set<TopicLabel> fetchedLabels =
-        hermes
-            .api()
-            .getTopicResponse(topic.getQualifiedName())
-            .expectBody(TopicWithSchema.class)
-            .returnResult()
-            .getResponseBody()
-            .getLabels();
-    assertThat(fetchedLabels)
-        .containsAll(ImmutableSet.of(new TopicLabel("label-1"), new TopicLabel("label-3")));
   }
 
   @Test
