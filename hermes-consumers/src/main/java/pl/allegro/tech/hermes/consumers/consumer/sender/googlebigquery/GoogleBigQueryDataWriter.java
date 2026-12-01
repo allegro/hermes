@@ -50,7 +50,16 @@ public abstract class GoogleBigQueryDataWriter<
               .map(entry -> String.format("\t row %d: %s", entry.getKey(), entry.getValue()))
               .collect(Collectors.joining("\n")),
           e);
-
+      int statusCode = GoogleBigQueryAppendCompleteCallback.mapToErrorHttpStatus(e);
+      resultFuture.complete(
+          MessageSendingResult.failedResult(statusCode, new GoogleBigQueryFailedAppendException(e)));
+    } catch (Exceptions.DataHasUnknownFieldException e) {
+      logger.warn(
+          "Writer {} has failed to append rows to stream {} because of unknown field: {}",
+          getWriterId(),
+          getStreamName(),
+          e.getMessage(),
+          e);
       throw e;
     } catch (Exception e) {
       logger.warn(
@@ -59,7 +68,8 @@ public abstract class GoogleBigQueryDataWriter<
           getStreamName(),
           e.getMessage(),
           e);
-      throw e;
+      Integer statusCode = GoogleBigQueryAppendCompleteCallback.mapToErrorHttpStatus(e);
+      resultFuture.complete(MessageSendingResult.failedResult(statusCode, e));
     }
   }
 
