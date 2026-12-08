@@ -10,12 +10,14 @@ import org.apache.kafka.clients.admin.MemberDescription
 import org.apache.kafka.clients.admin.TopicDescription
 import org.apache.kafka.common.KafkaFuture
 import org.apache.kafka.common.TopicPartition
+import org.apache.kafka.common.TopicPartitionInfo
 import org.apache.kafka.common.errors.GroupIdNotFoundException
 import org.apache.kafka.common.errors.TimeoutException
 import org.apache.kafka.common.internals.KafkaFutureImpl
 import org.junit.Rule
 import org.springframework.boot.test.system.OutputCaptureRule
 import pl.allegro.tech.hermes.api.Subscription
+import pl.allegro.tech.hermes.api.SubscriptionName
 import pl.allegro.tech.hermes.common.kafka.JsonToAvroMigrationKafkaNamesMapper
 import pl.allegro.tech.hermes.management.infrastructure.kafka.MovingSubscriptionOffsetsValidationException
 import pl.allegro.tech.hermes.test.helper.builder.TopicBuilder
@@ -30,13 +32,13 @@ class BrokersClusterConsumerGroupsSpec extends Specification {
     def topic = TopicBuilder.topic("pl.allegro.test.Foo").build()
     def service = new BrokersClusterService("dc", "primary", null, null, null, mapper, null, null, admin, null)
 
-    def "offset validation reports a missing group"() {
+    def "should report a missing group during offset validation"() {
         given:
         def offsets = Mock(ListConsumerGroupOffsetsResult)
         admin.listConsumerGroupOffsets(_ as String) >> offsets
         offsets.partitionsToOffsetAndMetadata() >> KafkaFuture.completedFuture([:])
         admin.describeConsumerGroups(_ as Collection) >> new DescribeConsumerGroupsResult([group: failed(new GroupIdNotFoundException("missing"))])
-        def subscription = new pl.allegro.tech.hermes.api.SubscriptionName("sub", topic.name)
+        def subscription = new SubscriptionName("sub", topic.name)
 
         when:
         service.validateIfOffsetsCanBeMovedByConsumers(topic, subscription)
@@ -53,17 +55,17 @@ class BrokersClusterConsumerGroupsSpec extends Specification {
         e2.message == e.message
     }
 
-    def "assignment validation handles missing groups and communication errors"() {
+    def "should validate assignments for existing and missing groups and communication errors"() {
         given:
         def first = Mock(Subscription)
         def second = Mock(Subscription)
-        first.qualifiedName >> new pl.allegro.tech.hermes.api.SubscriptionName("first", topic.name)
-        second.qualifiedName >> new pl.allegro.tech.hermes.api.SubscriptionName("second", topic.name)
+        first.qualifiedName >> new SubscriptionName("first", topic.name)
+        second.qualifiedName >> new SubscriptionName("second", topic.name)
         def topicResult = Mock(DescribeTopicsResult)
         def topicDescription = Mock(TopicDescription)
         admin.describeTopics(_ as Collection) >> topicResult
         topicResult.allTopicNames() >> KafkaFuture.completedFuture([topic: topicDescription])
-        topicDescription.partitions() >> (1..partitionCount).collect { Mock(org.apache.kafka.common.TopicPartitionInfo) }
+        topicDescription.partitions() >> (1..partitionCount).collect { Mock(TopicPartitionInfo) }
         def description = Mock(ConsumerGroupDescription)
         def member = Mock(MemberDescription)
         def assignment = Mock(MemberAssignment)

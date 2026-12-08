@@ -26,20 +26,26 @@ class ConsumerGroupsDescriberSpec extends Specification {
     Topic topic = TopicBuilder.topic("pl.allegro.test.Foo").build()
     def offsets = Mock(ListConsumerGroupOffsetsResult)
 
-    def "missing group from #operation returns empty"() {
+    def "should return empty when listing offsets for a missing group"() {
         given:
         admin.listConsumerGroupOffsets(_ as String) >> offsets
-        offsets.partitionsToOffsetAndMetadata() >> (operation == "offsets" ? failed(new GroupIdNotFoundException("missing")) : KafkaFuture.completedFuture([:]))
+        offsets.partitionsToOffsetAndMetadata() >> failed(new GroupIdNotFoundException("missing"))
+
+        expect:
+        !describer.describeConsumerGroup(topic, "sub").present
+    }
+
+    def "should return empty when describing a missing group"() {
+        given:
+        admin.listConsumerGroupOffsets(_ as String) >> offsets
+        offsets.partitionsToOffsetAndMetadata() >> KafkaFuture.completedFuture([:])
         admin.describeConsumerGroups(_ as Collection) >> new DescribeConsumerGroupsResult([group: failed(new GroupIdNotFoundException("missing"))])
 
         expect:
         !describer.describeConsumerGroup(topic, "sub").present
-
-        where:
-        operation << ["offsets", "description"]
     }
 
-    def "dead group from an older broker returns empty"() {
+    def "should return empty for a dead group from an older broker"() {
         given:
         def description = Mock(ConsumerGroupDescription)
         description.state() >> ConsumerGroupState.DEAD
@@ -51,7 +57,7 @@ class ConsumerGroupsDescriberSpec extends Specification {
         !describer.describeConsumerGroup(topic, "sub").present
     }
 
-    def "existing group retains state, members and offsets"() {
+    def "should retain state, members and offsets for an existing group"() {
         given:
         def partition = new TopicPartition(mapper.toKafkaTopics(topic).primary.name().asString(), 0)
         def description = Mock(ConsumerGroupDescription)
@@ -85,10 +91,23 @@ class ConsumerGroupsDescriberSpec extends Specification {
         groupMember.partitions.first().logEndOffset == 42L
     }
 
-    def "communication failure from #operation is propagated"() {
+    def "should propagate communication failure when listing offsets"() {
         given:
         admin.listConsumerGroupOffsets(_ as String) >> offsets
-        offsets.partitionsToOffsetAndMetadata() >> (operation == "offsets" ? failed(new TimeoutException("timeout")) : KafkaFuture.completedFuture([:]))
+        offsets.partitionsToOffsetAndMetadata() >> failed(new TimeoutException("timeout"))
+
+        when:
+        describer.describeConsumerGroup(topic, "sub")
+
+        then:
+        def e = thrown(BrokersClusterCommunicationException)
+        e.cause.cause instanceof TimeoutException
+    }
+
+    def "should propagate communication failure when describing a group"() {
+        given:
+        admin.listConsumerGroupOffsets(_ as String) >> offsets
+        offsets.partitionsToOffsetAndMetadata() >> KafkaFuture.completedFuture([:])
         admin.describeConsumerGroups(_ as Collection) >> new DescribeConsumerGroupsResult([group: failed(new TimeoutException("timeout"))])
 
         when:
@@ -97,9 +116,6 @@ class ConsumerGroupsDescriberSpec extends Specification {
         then:
         def e = thrown(BrokersClusterCommunicationException)
         e.cause.cause instanceof TimeoutException
-
-        where:
-        operation << ["offsets", "description"]
     }
 
     private static KafkaFuture failed(Exception e) {
