@@ -8,11 +8,17 @@ import {
   dummyTopicForm,
   dummyTopicFormValidator,
 } from '@/dummy/topic-form';
+import { dummyTopic } from '@/dummy/topic';
 import { fetchOwnerSourcesHandler } from '@/mocks/handlers';
+import {
+  initializeFullyFilledForm,
+  useFormTopic,
+} from '@/composables/topic/use-form-topic/useFormTopic';
+import { ref } from 'vue';
 import { setActivePinia } from 'pinia';
 import { setupServer } from 'msw/node';
-import { useFormTopic } from '@/composables/topic/use-form-topic/useFormTopic';
 import { waitFor } from '@testing-library/vue';
+import type { TopicForm } from '@/composables/topic/use-form-topic/types';
 
 describe('useFormTopic', () => {
   const server = setupServer(fetchOwnerSourcesHandler(dummyOwnerSources));
@@ -68,6 +74,72 @@ describe('useFormTopic', () => {
             }),
         ),
       );
+    });
+  });
+
+  it.each([
+    { enabled: true, retentionTime: null },
+    { enabled: false, retentionTime: null },
+    { enabled: true, retentionTime: undefined },
+  ])(
+    'should initialize edit form from topic with missing offlineStorage.retentionTime %o',
+    (offlineStorage) => {
+      // given
+      const form = ref<TopicForm>(dummyTopicForm);
+      const topic = { ...dummyTopic, offlineStorage } as any;
+
+      // when
+      initializeFullyFilledForm(form, topic);
+
+      // then
+      expect(form.value.offlineStorage).toEqual({
+        enabled: offlineStorage.enabled,
+        retentionTime: {
+          retentionUnit: 'DAYS',
+          infinite: false,
+          duration: null,
+        },
+      });
+    },
+  );
+
+  it('should initialize edit form from topic with missing offlineStorage', () => {
+    // given
+    const form = ref<TopicForm>(dummyTopicForm);
+    const topic = { ...dummyTopic, offlineStorage: null } as any;
+
+    // when
+    initializeFullyFilledForm(form, topic);
+
+    // then
+    expect(form.value.offlineStorage).toEqual({
+      enabled: false,
+      retentionTime: {
+        retentionUnit: 'DAYS',
+        infinite: false,
+        duration: null,
+      },
+    });
+  });
+
+  it('should initialize edit form with existing offline retention unchanged', () => {
+    // given
+    const form = ref<TopicForm>(dummyTopicForm);
+    const topic = {
+      ...dummyTopic,
+      offlineStorage: {
+        enabled: false,
+        retentionTime: { duration: 60, infinite: false },
+      },
+    };
+
+    // when
+    initializeFullyFilledForm(form, topic);
+
+    // then
+    expect(form.value.offlineStorage).toEqual({
+      enabled: false,
+      retentionTime: { retentionUnit: 'DAYS', infinite: false, duration: 60 },
     });
   });
 });

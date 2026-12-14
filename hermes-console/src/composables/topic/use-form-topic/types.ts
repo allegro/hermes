@@ -37,7 +37,7 @@ export interface FormAuthPolicy {
 export interface FormRetentionTime {
   retentionUnit?: string;
   infinite?: boolean | null;
-  duration: number;
+  duration: number | null;
 }
 
 export interface FormOfflineStorage {

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-  import { computed, ref } from 'vue';
+  import { computed, onMounted, ref } from 'vue';
   import { isAdmin } from '@/utils/roles-util';
   import { useAppConfigStore } from '@/store/app-config/useAppConfigStore';
   import { useCreateTopic } from '@/composables/topic/use-create-topic/useCreateTopic';
@@ -60,6 +60,14 @@
   );
 
   const isFormValid = ref(false);
+  const formRef = ref();
+
+  onMounted(() => {
+    if (props.operation === 'edit') {
+      // surface inconsistencies in already stored topic data right away
+      formRef.value?.validate();
+    }
+  });
 
   const importedFile = ref(null);
 
@@ -128,6 +136,7 @@
     @change="importForm"
   ></v-file-input>
   <v-form
+    ref="formRef"
     v-model="isFormValid"
     @submit.prevent="submit()"
     class="d-flex flex-column row-gap-2"
