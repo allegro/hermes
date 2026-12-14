@@ -1,17 +1,20 @@
 name: "PR label verification"
 
 on:
-  pull_request_target:
-    types: [opened, labeled, unlabeled, synchronize]
+  pull_request:
+    types: [opened, reopened, labeled, unlabeled, synchronize]
+
+permissions: {}
 
 jobs:
   validate-pr-labels:
     runs-on: ubuntu-latest
     steps:
       - name: Verify PR labels
-        uses: jesusvasquez333/verify-pr-label-action@v1.4.0
-        with:
-          github-token: '${{ secrets.GITHUB_TOKEN }}'
-          valid-labels: 'bug, enhancement, ignore-for-release'
-          disable-reviews: true
-          pull-request-number: '${{ github.event.pull_request.number }}'
+        run: |
+          if jq -e 'any(.pull_request.labels[].name; . == "bug" or . == "enhancement" or . == "ignore-for-release")' "$GITHUB_EVENT_PATH" > /dev/null; then
+            echo "Pull request has a valid release label."
+          else
+            echo "::error::Pull request must have at least one of these labels: bug, enhancement, ignore-for-release."
+            exit 1
+          fi
