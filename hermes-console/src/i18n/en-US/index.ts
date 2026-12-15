@@ -476,6 +476,9 @@ const en_US = {
         none: 'None',
       },
       authorizedPublishersNotSet: 'Not set',
+      notSet: 'Not set',
+      invalidValueWarning:
+        'Value is missing or invalid in topic configuration.',
     },
     messagesPreview: {
       title: 'Messages preview',
