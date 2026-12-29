@@ -143,11 +143,11 @@ export function initializeFullyFilledForm(
       duration: topic.retentionTime.duration,
     },
     offlineStorage: {
-      enabled: topic.offlineStorage.enabled,
+      enabled: topic.offlineStorage?.enabled ?? false,
       retentionTime: {
         retentionUnit: 'DAYS',
-        infinite: topic.offlineStorage.retentionTime.infinite,
-        duration: topic.offlineStorage.retentionTime.duration,
+        infinite: topic.offlineStorage?.retentionTime?.infinite ?? false,
+        duration: topic.offlineStorage?.retentionTime?.duration ?? null,
       },
     },
     trackingEnabled: topic.trackingEnabled,

@@ -87,4 +87,30 @@ describe('KeyValueCardItem', () => {
     // then
     expect(getByText('Sample tooltip text')).toBeVisible();
   });
+
+  it('should not render warning icon by default', () => {
+    // given
+    const props = { name: 'Sample key', value: 'Sample value' };
+
+    // when
+    const { queryByTestId } = render(KeyValueCardItem, { props });
+
+    // then
+    expect(queryByTestId('warning-icon')).toBeNull();
+  });
+
+  it('should render warning icon when warning is provided', () => {
+    // given
+    const props = {
+      name: 'Sample key',
+      value: 'Sample value',
+      warning: 'Sample warning',
+    };
+
+    // when
+    const { getByTestId } = render(KeyValueCardItem, { props });
+
+    // then
+    expect(getByTestId('warning-icon')).toBeVisible();
+  });
 });

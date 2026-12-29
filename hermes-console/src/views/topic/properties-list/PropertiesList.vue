@@ -1,4 +1,5 @@
 <script setup lang="ts">
+  import { computed } from 'vue';
   import { formatTimestamp } from '@/utils/date-formatter/date-formatter';
   import { useI18n } from 'vue-i18n';
   import KeyValueCard from '@/components/key-value-card/KeyValueCard.vue';
@@ -11,9 +12,33 @@
 
   const { t } = useI18n();
 
-  const offlineRetentionText = props.topic.offlineStorage.retentionTime.infinite
-    ? 'infinite'
-    : `${props.topic.offlineStorage.retentionTime.duration} days`;
+  type DisplayedProperty = { value: string; warning?: string };
+
+  const notSet = (withWarning: boolean): DisplayedProperty => ({
+    value: t('topicView.properties.notSet'),
+    warning: withWarning
+      ? t('topicView.properties.invalidValueWarning')
+      : undefined,
+  });
+
+  const isNumber = (value: unknown): value is number =>
+    typeof value === 'number';
+
+  const offlineStorageEnabled = computed(
+    () => props.topic.offlineStorage?.enabled ?? false,
+  );
+
+  const offlineRetention = computed<DisplayedProperty>(() => {
+    const retention = props.topic.offlineStorage?.retentionTime;
+    if (retention?.infinite) {
+      return { value: 'infinite' };
+    }
+    if (isNumber(retention?.duration)) {
+      return { value: `${retention.duration} days` };
+    }
+    return notSet(offlineStorageEnabled.value);
+  });
+
   const authorizedPublishers =
     props.topic.auth.publishers?.length === 0
       ? t('topicView.properties.authorizedPublishersNotSet')
@@ -71,12 +96,13 @@
     />
     <key-value-card-item
       :name="$t('topicView.properties.storeOffline')"
-      :value="topic.offlineStorage.enabled"
+      :value="offlineStorageEnabled"
       :tooltip="$t('topicView.properties.tooltips.storeOffline')"
     />
     <key-value-card-item
       :name="$t('topicView.properties.offlineRetention')"
-      :value="offlineRetentionText"
+      :value="offlineRetention.value"
+      :warning="offlineRetention.warning"
       :tooltip="$t('topicView.properties.tooltips.offlineRetention')"
     />
     <key-value-card-item

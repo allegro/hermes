@@ -151,4 +151,98 @@ describe('PropertiesList', () => {
     expect(tooltipElement).toBeVisible();
     expect(within(row).getByTestId('tooltip-icon')).toBeVisible();
   });
+
+  describe('incomplete topic data', () => {
+    const rowOf = (getByText: (text: string) => HTMLElement, name: string) =>
+      getByText(name).closest('tr')! as HTMLElement;
+
+    it.each([
+      { offlineStorage: { enabled: false, retentionTime: null } },
+      { offlineStorage: { enabled: false, retentionTime: undefined } },
+      {
+        offlineStorage: {
+          enabled: false,
+          retentionTime: { duration: null, infinite: false },
+        },
+      },
+    ])(
+      'should render "not set" offline retention without warning when offline storage is disabled %#',
+      ({ offlineStorage }) => {
+        // given
+        const props = { topic: { ...dummyTopic, offlineStorage } as any };
+
+        // when
+        const { getByText } = render(PropertiesList, { props });
+
+        // then
+        const row = rowOf(getByText, 'topicView.properties.offlineRetention');
+        expect(
+          within(row).getByText('topicView.properties.notSet'),
+        ).toBeVisible();
+        expect(within(row).queryByTestId('warning-icon')).toBeNull();
+      },
+    );
+
+    it('should render "not set" offline retention with warning when offline storage is enabled', () => {
+      // given
+      const props = {
+        topic: {
+          ...dummyTopic,
+          offlineStorage: { enabled: true, retentionTime: null },
+        } as any,
+      };
+
+      // when
+      const { getByText } = render(PropertiesList, { props });
+
+      // then
+      const row = rowOf(getByText, 'topicView.properties.offlineRetention');
+      expect(
+        within(row).getByText('topicView.properties.notSet'),
+      ).toBeVisible();
+      expect(within(row).getByTestId('warning-icon')).toBeVisible();
+    });
+
+    it('should render infinite offline retention', () => {
+      // given
+      const props = {
+        topic: {
+          ...dummyTopic,
+          offlineStorage: {
+            enabled: true,
+            retentionTime: { duration: null, infinite: true },
+          },
+        } as any,
+      };
+
+      // when
+      const { getByText } = render(PropertiesList, { props });
+
+      // then
+      const row = rowOf(getByText, 'topicView.properties.offlineRetention');
+      expect(within(row).getByText('infinite')).toBeVisible();
+      expect(within(row).queryByTestId('warning-icon')).toBeNull();
+    });
+
+    it('should render remaining properties when offlineStorage is missing', () => {
+      // given
+      const props = { topic: { ...dummyTopic, offlineStorage: null } as any };
+
+      // when
+      const { getByText } = render(PropertiesList, { props });
+
+      // then
+      expect(getByText('topicView.properties.title')).toBeVisible();
+      expect(
+        within(rowOf(getByText, 'topicView.properties.storeOffline')).getByText(
+          'false',
+        ),
+      ).toBeVisible();
+      expect(
+        within(
+          rowOf(getByText, 'topicView.properties.offlineRetention'),
+        ).getByText('topicView.properties.notSet'),
+      ).toBeVisible();
+    });
+  });
 });

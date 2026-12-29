@@ -6,6 +6,7 @@
     nameHref?: string;
     value?: any;
     tooltip?: string;
+    warning?: string;
   }>();
 </script>
 
@@ -18,6 +19,18 @@
     <td class="text-body-2">
       <div class="d-flex">
         {{ props.value }}
+        <v-tooltip v-if="props.warning" :text="props.warning">
+          <template v-slot:activator="{ props: activatorProps }">
+            <v-icon
+              v-bind="activatorProps"
+              class="ml-1"
+              data-testid="warning-icon"
+              icon="mdi-alert-outline"
+              color="warning"
+              size="18px"
+            />
+          </template>
+        </v-tooltip>
         <tooltip-icon
           class="ml-auto"
           data-testid="tooltip-icon"
