@@ -51,7 +51,7 @@ class GooglePubSubMetadataAppenderTest extends Specification {
         enrichedMessage.getAttributesOrThrow(GooglePubSubMetadataAppender.HEADER_NAME_MESSAGE_ID) == MESSAGE_ID
         enrichedMessage.getAttributesOrThrow(GooglePubSubMetadataAppender.HEADER_NAME_TIMESTAMP) == PUBLISHING_TIMESTAMP.toString()
         if (hasSubscriptionIdentityHeaders) {
-            enrichedMessage.getAttributesOrThrow(GooglePubSubMetadataAppender.HEADER_NAME_SUBSCRIPTION_NAME) == SUBSCRIPTION_NAME
+            assert enrichedMessage.getAttributesOrThrow(GooglePubSubMetadataAppender.HEADER_NAME_SUBSCRIPTION_NAME) == SUBSCRIPTION_NAME
         }
 
         where:

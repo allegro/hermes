@@ -36,9 +36,7 @@ class ConvertAndCastPrimitivesTest extends Specification implements AvroTrait {
         println(message)
         def field = message.getDescriptorForType().findFieldByName(fieldName)
         def converted_value = message.getField(field)
-        if (field.getDefaultValue() != avroValue) {
-            record.hasField(fieldName) == message.hasField(field)
-        }
+        message.hasField(field) == (field.getDefaultValue() != expectedProtoValue)
         converted_value == expectedProtoValue
 
 
